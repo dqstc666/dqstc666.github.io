@@ -55,20 +55,25 @@ canvas{display:block;max-width:100%;max-height:100%;width:auto;height:auto;aspec
 .card.gp{border-color:var(--me);box-shadow:0 0 0 3px var(--me)}
 #hint{flex:none;font-size:11px;opacity:.55;text-align:center;padding:0 12px 8px}
 @media(hover:none)and(pointer:coarse){#hint{display:none}}
+#pz{display:none;position:absolute;right:54px;top:calc(8px + env(safe-area-inset-top,0px));z-index:30;width:36px;height:36px;border-radius:50%;border:1.5px solid var(--line);background:var(--pan);color:var(--ink);font-size:14px;padding:0;cursor:pointer}
+#pov{position:absolute;inset:0;z-index:25;display:none;align-items:center;justify-content:center;background:var(--ov);background:color-mix(in srgb,var(--bg) 82%,transparent);padding:calc(14px + env(safe-area-inset-top,0px)) 14px calc(18px + env(safe-area-inset-bottom,0px));touch-action:none}
+#pov .box{width:min(320px,100%);display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center}
+#pov h2{font-size:36px;letter-spacing:.3em;margin:0 0 8px .3em;font-weight:900}
+#pov p{margin:6px 0 0;font-size:12px;opacity:.7;line-height:1.7}
 </style></head><body>
 <div id="wrap">
 <div id="stage"><canvas id="c" width="800" height="1040"></canvas></div>
 <div id="ctl"><div id="pad"><i id="knob"></i></div>
 <div id="btns"><button data-i="3"><span>解控</span><u></u></button><button data-i="2"><span>控二</span><u></u></button><button data-i="1"><span>控一</span><u></u></button><button data-i="5"><span>咸鱼</span><u></u></button><button data-i="4"><span>位移</span><u></u></button><button data-i="0"><span>普攻</span><u></u></button></div></div>
-<div id="hint">键盘：WASD 移动 · J 普攻 · K 控一 · L 控二 · U 解控 · I 咸鱼 · 空格 位移<br>手柄：左摇杆移动 · □普攻 △控一 ○控二 L1解控 ✕咸鱼 R1位移</div>
-<div id="ov"></div><button id="mu" aria-label="音乐开关">🔊</button><div id="gpi"></div>
+<div id="hint">键盘：WASD 移动 · J 普攻 · K 控一 · L 控二 · U 解控 · I 咸鱼 · 空格 位移 · P/Esc 暂停<br>手柄：左摇杆移动 · □普攻 △控一 ○控二 L1解控 ✕咸鱼 R1位移 · Options 暂停</div>
+<div id="ov"></div><div id="pov"><div class="box"><h2>已暂停</h2><button class="card" type="button" data-a="resume"><div><b>继续战斗</b><span>键盘 P / Esc · 手柄 Options</span></div></button><button class="card" type="button" data-a="menu"><div><b>返回主菜单</b><span>放弃本场对局（困难模式已存进度不受影响）</span></div></button><p>暂停期间时间、冷却与音乐全部停止</p></div></div><button id="pz" aria-label="暂停">⏸</button><button id="mu" aria-label="音乐开关">🔊</button><div id="gpi"></div>
 </div>
 <script>
 const cv=document.getElementById('c'),g=cv.getContext('2d');cv.width=800;cv.height=1040;g.scale(2,2);
 const W=400,H=520,CX=0,CY=0,R=330,cam={x:0,y:0,z:1},$=s=>document.querySelector(s);
 const css=getComputedStyle(document.documentElement),V=n=>css.getPropertyValue(n).trim();
 const ang=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-let P,E,pr=[],fx=[],tx=[],scene='menu',round=1,wins=[0,0],cnt=0,msg='',msgT=0,bt=0,pick='tc',diff=1,orbs=[],orbT=10,foe='sl',keys={},joy={x:0,y:0},T=0,stage=1,aiBuff={hp:0,atk:0,ctl:0},rollTimer=null;
+let P,E,pr=[],fx=[],tx=[],scene='menu',round=1,wins=[0,0],cnt=0,msg='',msgT=0,bt=0,pick='tc',diff=1,orbs=[],orbT=10,foe='sl',keys={},joy={x:0,y:0},T=0,stage=1,aiBuff={hp:0,atk:0,ctl:0},rollTimer=null,paused=false;
 const UP=[{k:'hp',n:'血量 +5%',d:'对手血量上限提高 5%'},{k:'atk',n:'攻击 +5%',d:'对手伤害提高 5%'},{k:'ctl',n:'控读条 -5%',d:'控制释放时间缩短 5%'}];
 function buffText(){const a=[];if(aiBuff.hp)a.push('血量 +'+aiBuff.hp*5+'%');if(aiBuff.atk)a.push('攻击 +'+aiBuff.atk*5+'%');if(aiBuff.ctl)a.push('控制读条 -'+Math.round((1-Math.pow(.95,aiBuff.ctl))*100)+'%（'+(0.3*Math.pow(.95,aiBuff.ctl)).toFixed(2)+'秒）');return a.length?a.join(' · '):'暂无强化'}
 const SAVE_KEY='jhlt_hard_v1';
@@ -88,12 +93,12 @@ function au(){if(!AC){const X=window.AudioContext||window.webkitAudioContext;if(
  BG=AC.createGain();BG.gain.value=.35;BG.connect(MG);SG=AC.createGain();SG.gain.value=.9;SG.connect(MG);
  const RV=AC.createConvolver(),rg=AC.createGain();RV.buffer=ir();rg.gain.value=.2;SG.connect(RV);BG.connect(RV);RV.connect(rg);rg.connect(MG);
  nb=AC.currentTime+.2;setInterval(sched,100)}
- if(AC.state!=='running')AC.resume();
+ if(AC.state!=='running'&&!paused)AC.resume();
  if(!sil){sil=new Audio('data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==');sil.loop=true;sil.play().catch(()=>{})}
  try{const u=AC.createBufferSource();u.buffer=AC.createBuffer(1,1,22050);u.connect(AC.destination);u.start(0)}catch(e){}}
 ['pointerdown','touchstart','keydown','touchend','click'].forEach(ev=>addEventListener(ev,au,{passive:true}));
 document.addEventListener('WeixinJSBridgeReady',au,false);
-document.addEventListener('visibilitychange',()=>{if(!AC)return;if(document.hidden)AC.suspend();else AC.resume()});
+document.addEventListener('visibilitychange',()=>{if(!AC)return;if(document.hidden)AC.suspend();else if(!paused)AC.resume()});
 mu.onclick=()=>{au();muted=!muted;if(MG)MG.gain.setTargetAtTime(muted?0:1,AC.currentTime,.05);mu.textContent=muted?'🔇':'🔊';};
 function note(t,m,d,v,ty){const o=AC.createOscillator(),e=AC.createGain();o.type=ty;o.frequency.value=hz(m);e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(v,t+.01);e.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(e);e.connect(BG);o.start(t);o.stop(t+d+.05)}
 function pluck(t,m,d,v){note(t,m,d,v,'triangle');note(t,m+12,d*.5,v*.3,'sine')}
@@ -131,7 +136,7 @@ function sfx(k){if(!AC||AC.state!=='running')return;const t=AC.currentTime,r=.9+
  case'start':tone(t,196,196,.9,.5);tone(t,294,294,.9,.25);break;
  case'win':[523,659,784,1047].forEach((f,i)=>tone(t+i*.12,f,f,.5,.3,'triangle'));break;
  case'lose':[392,330,262,196].forEach((f,i)=>tone(t+i*.18,f,f*.97,.6,.3,'triangle'));break}}
-function hurt(t,n,s){if(t.dash>0||t.hp<=0)return;const bs=t.stun>0||t.root>0||t.sil>0;n*=bs?1.3:.2;const sh=Math.max(1,Math.round(n));n=Math.max(.5,Math.round(n*10)/10);t.hp=Math.max(0,t.hp-n);t.fl=.12;sfx(bs?'hitH':'hit');if(t===P)rumble(bs?.9:.4,bs?.6:.2,bs?160:80);if(s&&s!==t&&t.ref>0&&s.hp>0){const rf=n*.25;s.hp=Math.max(0,s.hp-rf);tx.push({x:s.x,y:s.y-60,s:'反伤 -'+rf.toFixed(1),t:.8,c:'#e8903a'})}tx.push({x:t.x,y:t.y-60,s:'-'+sh+(bs?'!':''),t:.8,c:bs?'#ff5a36':t===P?'#e5484d':'#f0a020'})}
+function hurt(t,n,s){if(t.dash>0||t.hp<=0)return;const bs=t.stun>0||t.root>0||t.sil>0;n*=bs?1.3:.2;const sh=Math.max(1,Math.round(n));n=Math.max(.5,Math.round(n*10)/10);t.hp=Math.max(0,t.hp-n);t.fl=.12;sfx(bs?'hitH':'hit');if(t===P)rumble(...RB.hit);if(s&&s!==t&&t.ref>0&&s.hp>0){const rf=n*.25;s.hp=Math.max(0,s.hp-rf);tx.push({x:s.x,y:s.y-60,s:'反伤 -'+rf.toFixed(1),t:.8,c:'#e8903a'})}tx.push({x:t.x,y:t.y-60,s:'-'+sh+(bs?'!':''),t:.8,c:bs?'#ff5a36':t===P?'#e5484d':'#f0a020'})}
 function take(e,o){sfx('pick');if(o.k==='heal'){const n=Math.round(e.max*.1);e.hp=Math.min(e.max,e.hp+n);tx.push({x:e.x,y:e.y-60,s:'+'+n,t:.8,c:'#3fa86b'});fx.push({x:e.x,y:e.y,r:10,m:50,t:.4,T:.4,c:'#3fa86b'})}else if(o.k==='ref'){e.ref=8;say(e,'反弹 25%','#e8903a');fx.push({x:e.x,y:e.y,r:10,m:50,t:.4,T:.4,c:'#e8903a'})}else{e.spd=8;say(e,'加速 +15%','#2b9fd9');fx.push({x:e.x,y:e.y,r:10,m:50,t:.4,T:.4,c:'#2b9fd9'})}}
 function say(e,s,c,z){tx.push({x:e.x,y:e.y-64,s,t:z?1.3:.8,z:z||1,c:c||'#c0c8cf'})}
 function ctl(t,ty,du){if(t.imm>0||t.dash>0)return say(t,'免控');t[ty]=du;t.imm=du+1.5;sfx('ctl');if(ty==='stun'){t.sm=du;t.cast=null}say(t,{stun:'眩晕',root:'定身',sil:'沉默'}[ty],'#b07cf0')}
@@ -161,7 +166,7 @@ function chk(e,i){const o=oth(e),k=i<4?e.c.k[i]:null;
  return''}
 const DF=[{a:.5,t:.35,c:.06,j:.04},{a:.7,t:.22,c:.15,j:.14},{a:.9,t:.14,c:.3,j:.35}];const MSG={far:'距离不足',lock:'封招中',imm:'目标免控',no:'无需解控',sil:'被沉默'};let tipT=-9;
 function res(e,i){const k=e.c.k[i],o=oth(e);
- if(o.dash>0){sfx('dodge');if(o===P&&k.ctl)rumble(.3,.8,140);return k.ctl?say(o,'完美躲控','#ffd23f',1.5):say(o,'闪避','#3fa86b')}
+ if(o.dash>0){sfx('dodge');if(o===P&&k.ctl)rumble(...RB.dodge);return k.ctl?say(o,'完美躲控','#ffd23f',1.5):say(o,'闪避','#3fa86b')}
  if(dist(e,o)>k.r*1.35)return say(e,'出距离');
  fx.push(k.r>150?{line:1,x:e.x,y:e.y,x2:o.x,y2:o.y,t:.2,T:.2,c:e.cl}:{x:e.x,y:e.y,a:ang(e,o),r:k.r,t:.18,T:.18,arc:1,c:e.cl});
  if(k.go){const a=ang(o,e);e.x=o.x+Math.cos(a)*34;e.y=o.y+Math.sin(a)*34}
@@ -204,7 +209,7 @@ function ai(e,dt){e.at-=dt;const o=P,d=dist(e,o),a=ang(e,o),r0=e.c.k[0].r;
  if(burst&&d>r0*.85)return[Math.cos(a),Math.sin(a)];
  return[Math.cos(a)*m+px*sd,Math.sin(a)*m+py*sd]}
 function startRound(){if(rollTimer){clearTimeout(rollTimer);rollTimer=null}P=mk(pick,CX,CY+130);E=mk(foe,CX,CY-130);E.sp*=[.8,.95,1][diff];if(diff===2){if(aiBuff.hp){E.max=Math.round(E.max*(1+.05*aiBuff.hp));E.hp=E.max}E.atk=1+.05*aiBuff.atk;E.cm=Math.pow(.95,aiBuff.ctl)}pr=[];fx=[];tx=[];cnt=1.3;scene='fight';sfx('start');orbs=[];orbT=10;msg=(diff===2&&round===1)?'困难 第'+stage+'关':'第'+round+'回合';msgT=1.3;setBtns()}
-function endRound(){const w=P.hp>E.hp?0:1;wins[w]++;sfx('gong');scene='between';bt=1.8;const hw=wins[w]>=2&&diff===2&&w===0;msg=hw?'算你厉害':(w?'本回合落败':'本回合取胜');msgT=hw?1.8:1.8;
+function endRound(){const w=P.hp>E.hp?0:1;wins[w]++;sfx('gong');if(w===0)rumble(...RB.win);scene='between';bt=1.8;const hw=wins[w]>=2&&diff===2&&w===0;msg=hw?'算你厉害':(w?'本回合落败':'本回合取胜');msgT=hw?1.8:1.8;
  if(wins[w]>=2){scene='over';setTimeout(()=>showOver(w),hw?1400:1300)}else round++}
 function update(dt){
  fx.forEach(f=>f.t-=dt);fx=fx.filter(f=>f.t>0);tx.forEach(f=>{f.t-=dt;f.y-=22*dt});tx=tx.filter(f=>f.t>0);if(msgT>0)msgT-=dt;
@@ -338,10 +343,11 @@ function info(){return '<details class="rule"><summary>玩法与技能说明</su
  '<p><b>伤害机制</b>：没控住对手时，你的所有伤害只有原来的两成，几乎打不动；对手处于眩晕、定身或沉默时，伤害提高到原来的 1.3 倍，也就是平时的六倍多。想赢，先把人控住。</p>'+
  '<p><b>控制</b>：控制技读条 0.3 秒，头顶有红色读条。读条期间对手用位移躲开，控制会落空，冷却照走，躲开的人会看到“完美躲控”。被控制后有一段免控期，不会被连续控死。眩晕无法行动，定身无法移动，沉默无法放控制技。</p>'+
  '<p><b>解控</b>：被控制时才能按，眩晕中也能用。解除全部控制，并有 1.2 秒免控，冷却 20 秒。</p>'+
- '<p><b>手柄（PS4 / PS5）</b>：左摇杆或方向键移动，□ 普攻（可按住），△ 控制技一，○ 控制技二，L1 解控，✕ 咸鱼，R1 位移。菜单里用方向键或摇杆选择，✕ 确认，左右切换难度。接上手柄后先按一下任意键，浏览器才会识别；被打中和完美躲控时手柄会震动。</p>'+
+ '<p><b>手柄（PS4 / PS5）</b>：左摇杆或方向键移动，□ 普攻（可按住），△ 控制技一，○ 控制技二，L1 解控，✕ 咸鱼，R1 位移。菜单里用方向键或摇杆选择，✕ 确认，左右切换难度。接上手柄后先按一下任意键，浏览器才会识别；手柄震动：被打中时轻微震动，完美躲控和获胜时最大强度震动（需要支持手柄震动的浏览器，如 Chrome / Edge）；Options 键暂停。</p>'+
  '<p><b>增益球</b>：对局中每 10 秒在场上随机刷新一个光球（场上最多 3 个，20 秒后消失），谁先碰到谁拿。绿色“+”立刻回复 10% 最大血量；橙色“反”获得 8 秒反弹，期间受到伤害的 25% 会原样返还给攻击者；蓝色“速”获得 8 秒加速，移动速度提高 15%。</p>'+ '<p><b>困难闯关</b>：困难模式每次通关后会进入下一关，对手会从“血量 +5%”“攻击 +5%”“控制读条 -5%”中随机强化一项并持续叠加。关卡进度默认自动保存，返回主菜单换侠士或关闭页面都不会重置，如需从第 1 关重打可在主菜单点击“清零进度”。</p>'+
  '<p><b>咸鱼</b>：所有人物都有。5 秒内每秒回复 3% 最大血量，共 15%，冷却 15 秒。被眩晕或位移封招期间不能用。</p>'+
  '<p><b>位移</b>：顺着你行走的方向位移出去，0.5 秒无敌，没有冷却，但之后 2 秒内所有技能（包括咸鱼和解控）封印，头顶显示“封”。位移过程中不能再次位移，不推方向时向后退。</p>'+
+ '<p><b>暂停</b>：战斗中点右上角 ⏸，或按键盘 P / Esc、手柄 Options 键暂停；切到后台时会自动暂停。暂停期间时间、技能冷却和音乐全部停止，手柄可用上下选择、✕ 确认、○ 或 Options 继续。</p>'+
  '<p><b>射程</b>：技能自动锁定对手，超出射程按钮变灰，不会放空。</p>'+
  Object.keys(C).map(k=>{const c=C[k],q=c.k;return '<p><b style="color:'+c.c+'">'+c.n+' · '+c.h+'</b>（血量 '+c.hp+'）<br>普攻 '+q[0].n+'：射程 '+q[0].r+'<br>'+[1,2].map(i=>'控'+(i==1?'一':'二')+' '+q[i].n+'：'+CT[q[i].ctl]+' '+q[i].du+' 秒，射程 '+q[i].r+'，读条 '+q[i].cast+' 秒，冷却 '+q[i].cd+' 秒'+(q[i].go?'，瞬身贴近':'')+(q[i].kb?'，击退':'')).join('<br>')+'<br>解控 '+q[3].n+'：冷却 '+q[3].cd+' 秒<br>咸鱼：5 秒内每秒回复 3% 血量，冷却 15 秒</p>'}).join('')+'</div></details>'}
 function showMenu(){resetTouch();if(rollTimer){clearTimeout(rollTimer);rollTimer=null}scene='menu';wins=[0,0];round=1;P=E=null;pr=[];const o=$('#ov');o.style.display='flex';
@@ -350,7 +356,7 @@ function showMenu(){resetTouch();if(rollTimer){clearTimeout(rollTimer);rollTimer
  o.querySelectorAll('#dif button').forEach(b=>b.onclick=()=>{diff=+b.dataset.d;saveHard();o.querySelectorAll('#dif button').forEach(x=>x.classList.toggle('on',x===b))});
  const clr=$('#clr');if(clr){let cfm=0,ct=null;clr.onclick=()=>{if(!cfm){cfm=1;clr.classList.add('cfm');clr.textContent='确认清零?';ct=setTimeout(()=>{cfm=0;clr.classList.remove('cfm');clr.textContent='清零进度'},3000);return}if(ct)clearTimeout(ct);resetHard();showMenu()}}
  o.querySelectorAll('.card').forEach(b=>b.onclick=()=>{pick=b.dataset.k;rndFoe();o.style.display='none';startRound()})}
-function showOver(w){resetTouch();sfx(w?'lose':'win');const o=$('#ov');o.style.display='flex';
+function showOver(w){resetTouch();sfx(w?'lose':'win');if(!w)rumble(...RB.champ);const o=$('#ov');o.style.display='flex';
  if(diff===2&&w===0){
   const cleared=stage,nx=stage+1,pickIdx=Math.floor(Math.random()*UP.length);
   let done=false;
@@ -392,7 +398,15 @@ function showOver(w){resetTouch();sfx(w?'lose':'win');const o=$('#ov');o.style.d
  $('#again').onclick=()=>{wins=[0,0];round=1;rndFoe();o.style.display='none';startRound()};$('#back').onclick=showMenu}
 // ---- 手柄（PS4 / PS5，标准映射）----
 const gpv={x:0,y:0};let gpb=[],gpLast=[0,0],gi=0,gpOk=null,gpCur=null;
-function rumble(a,b,d){try{if(gpCur&&gpCur.vibrationActuator)gpCur.vibrationActuator.playEffect('dual-rumble',{duration:d||100,strongMagnitude:a,weakMagnitude:b})}catch(e){}}
+// 震动强度 [大马达, 小马达, 毫秒]：被打中轻微 / 完美躲控最大 / 回合获胜最大 / 整场获胜最大且更久
+const RB={hit:[.2,.3,90],dodge:[1,1,350],win:[1,1,500],champ:[1,1,1200]};
+let rbUntil=0,rbPri=0;
+function rumble(a,b,d){if(paused)return;d=d||100;const now=performance.now(),pri=Math.max(a,b);
+ if(now<rbUntil&&pri<rbPri)return;// 强震动进行中，不被轻震动打断
+ rbUntil=now+d;rbPri=pri;
+ try{if(!gpCur)return;if(gpCur.vibrationActuator)gpCur.vibrationActuator.playEffect('dual-rumble',{startDelay:0,duration:d,strongMagnitude:a,weakMagnitude:b});
+  else if(gpCur.hapticActuators&&gpCur.hapticActuators[0]&&gpCur.hapticActuators[0].pulse)gpCur.hapticActuators[0].pulse(pri,d)}catch(e){}}
+function stopRumble(){rbUntil=0;rbPri=0;try{const a=gpCur&&gpCur.vibrationActuator;if(a&&a.reset)a.reset()}catch(e){}}
 function gpPoll(){const chip=$('#gpi');let g=null;
  try{const l=navigator.getGamepads?navigator.getGamepads():[];for(const x of l)if(x&&x.connected){g=x;break}}
  catch(e){gpv.x=gpv.y=0;if(gpOk!=='err'){gpOk='err';chip.style.display='block';chip.textContent='🎮 浏览器未开放手柄，请下载页面后本地打开'}return}
@@ -402,33 +416,46 @@ function gpPoll(){const chip=$('#gpi');let g=null;
  const b=g.buttons.map(x=>x.pressed),ed=i=>b[i]&&!gpb[i],dz=v=>{const m=Math.abs(v);return m<.18?0:Math.sign(v)*Math.min(1,(m-.18)/.62)};
  let lx=dz(g.axes[0]||0),ly=dz(g.axes[1]||0);
  if(b[14])lx-=1;if(b[15])lx+=1;if(b[12])ly-=1;if(b[13])ly+=1;
- if($('#ov').style.display!=='none'){gpv.x=gpv.y=0;
-  const dir=(k,v)=>{const was=gpLast[k];gpLast[k]=Math.abs(v)>.6?Math.sign(v):0;return gpLast[k]&&gpLast[k]!==was?gpLast[k]:0};
+ const dir=(k,v)=>{const was=gpLast[k];gpLast[k]=Math.abs(v)>.6?Math.sign(v):0;return gpLast[k]&&gpLast[k]!==was?gpLast[k]:0};
+ if(paused){gpv.x=gpv.y=0;const dy=dir(1,ly),cs=[...document.querySelectorAll('#pov .card')];
+  if(gi>=cs.length)gi=0;if(dy)gi=(gi+dy+cs.length)%cs.length;cs.forEach((c,i)=>c.classList.toggle('gp',i===gi));
+  if(ed(9)||ed(1))setPause(false);else if(ed(0))cs[gi].click()}
+ else if($('#ov').style.display!=='none'){gpv.x=gpv.y=0;
   const dy=dir(1,ly),dx=dir(0,lx),cs=[...document.querySelectorAll('#ov .card:not(:disabled)')],ds=[...document.querySelectorAll('#dif button')];
   if(cs.length){if(gi>=cs.length)gi=0;if(dy)gi=(gi+dy+cs.length)%cs.length;cs.forEach((c,i)=>c.classList.toggle('gp',i===gi));if(ed(0)||ed(9))cs[gi].click()}
   if(dx&&ds.length)ds[Math.max(0,Math.min(2,diff+dx))].click()}
  else{gpv.x=lx;gpv.y=ly;
+  if(P&&(scene==='fight'||scene==='between')&&ed(9)){setPause(true);gpb=b;return}
   if(P&&scene==='fight'){if(ed(3))press(1);if(ed(1))press(2);if(ed(4))press(3);if(ed(5))press(4);if(ed(0))press(5);if(b[2])press(0)}}
  gpb=b}
 let pend=null;
-function press(i){if(!P)return;const r=chk(P,i);if(r===''){pend=null;act(P,i,i===4?inp():null);return}
+// ---- 暂停 ----
+const pz=$('#pz'),pov=$('#pov');let pzOn=null;
+function setPause(v){v=!!v;if(v===paused)return;
+ if(v){if(!P||(scene!=='fight'&&scene!=='between'))return;paused=true;resetTouch();pend=null;stopRumble();gi=0;pov.style.display='flex';if(AC)AC.suspend()}
+ else{paused=false;pov.style.display='none';gi=0;pov.querySelectorAll('.card').forEach(c=>c.classList.remove('gp'));if(AC&&!document.hidden)AC.resume()}}
+function syncPz(){const on=!paused&&!!P&&(scene==='fight'||scene==='between');if(on!==pzOn){pzOn=on;pz.style.display=on?'block':'none'}}
+pz.onclick=()=>{au();setPause(true)};
+pov.querySelector('[data-a=resume]').onclick=()=>setPause(false);
+pov.querySelector('[data-a=menu]').onclick=()=>{setPause(false);showMenu()};
+function press(i){if(!P||paused)return;const r=chk(P,i);if(r===''){pend=null;act(P,i,i===4?inp():null);return}
  if((r==='cd'&&P.cd[i]<.3)||(r==='x'&&scene==='fight'&&P.stun<=0&&(P.cast||P.dash>0)&&(i!==4||P.dash<.15))){pend={i,t:i===4?.2:.3};return}
  act(P,i)}
 const pad=$('#pad'),kn=$('#knob');let jp=null,atkPid=null;pad.addEventListener('contextmenu',e=>e.preventDefault());
 function resetTouch(){atkPid=null;jp=null;joy.x=joy.y=0;kn.style.transform='translate(-50%,-50%)';document.querySelectorAll('#btns button.on').forEach(b=>b.classList.remove('on'))}
-addEventListener('blur',resetTouch);document.addEventListener('visibilitychange',()=>{if(document.hidden)resetTouch()});
+addEventListener('blur',resetTouch);document.addEventListener('visibilitychange',()=>{if(document.hidden){resetTouch();setPause(true)}});
 document.querySelectorAll('#btns button').forEach(b=>{
  b.addEventListener('contextmenu',e=>e.preventDefault());
  b.addEventListener('pointerdown',ev=>{ev.preventDefault();au();b.classList.add('on');const idx=+b.dataset.i;if(idx===0){atkPid=ev.pointerId;try{b.setPointerCapture(ev.pointerId)}catch(e){}}if(!P)return;try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}press(idx)});
  const up=ev=>{b.classList.remove('on');if(ev.pointerId===atkPid)atkPid=null};
  b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('lostpointercapture',up)});
-addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(e.repeat)return;keys[k]=1;if(!P)return;if(k==='j')press(0);if(k==='k')press(1);if(k==='l')press(2);if(k==='u')press(3);if(k==='i')press(5);if(k===' '){e.preventDefault();press(4)}});
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(e.repeat)return;keys[k]=1;if(k==='p'||k==='escape'){if(P)setPause(!paused);return}if(paused){if(k==='enter')setPause(false);return}if(!P)return;if(k==='j')press(0);if(k==='k')press(1);if(k==='l')press(2);if(k==='u')press(3);if(k==='i')press(5);if(k===' '){e.preventDefault();press(4)}});
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
 function jm(ev){const b=pad.getBoundingClientRect(),r=b.width/2;let x=(ev.clientX-b.left-r)/r,y=(ev.clientY-b.top-r)/r;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}let jx=x/.8,jy=y/.8;const jl=Math.hypot(jx,jy);if(jl>1){jx/=jl;jy/=jl}if(l<.08){jx=jy=0}joy.x=jx;joy.y=jy;kn.style.transform='translate(-50%,-50%) translate('+(x*r*.5)+'px,'+(y*r*.5)+'px)'}
 pad.onpointerdown=e=>{e.preventDefault();au();if(jp===null){jp=e.pointerId;try{pad.setPointerCapture(jp)}catch(err){}jm(e)}};
 pad.onpointermove=e=>{if(e.pointerId===jp){e.preventDefault();jm(e)}};
 const jpEnd=e=>{if(e.pointerId===jp){jp=null;joy.x=joy.y=0;kn.style.transform='translate(-50%,-50%)'}};
 pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=jpEnd;
-let last=performance.now(),acc=0;(function loop(n){acc=Math.min(.1,acc+(n-last)/1000);last=n;gpPoll();let st=0;while(acc>=1/120){acc-=1/120;T+=1/120;update(1/120);if(++st>12)break}draw();requestAnimationFrame(loop)})(last);
+let last=performance.now(),acc=0;(function loop(n){acc=Math.min(.1,acc+(n-last)/1000);last=n;gpPoll();if(paused)acc=0;let st=0;while(!paused&&acc>=1/120){acc-=1/120;T+=1/120;update(1/120);if(++st>12)break}syncPz();draw();requestAnimationFrame(loop)})(last);
 loadHard();showMenu();
 </script></body></html>
